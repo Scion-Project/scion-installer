@@ -40,11 +40,12 @@ part() {
 # the block devices this installer may never write, resolved now: a target that is one of them is refused, whatever
 # its name (a by-name link pointing somewhere unexpected included)
 NEVER=
-for n in EFS SEC_EFS CPEFS RADIO CP_DEBUG RECOVERY PARAM PERSISTENT STEADY BOTA0 BOTA1 DTB DTBO KEYSTORAGE NAD_REFER; do
+# (the same names as scion-install.sh's NEVER_NAMES)
+for n in EFS SEC_EFS CPEFS RADIO CP_DEBUG RECOVERY PARAM UP_PARAM PERSISTENT STEADY BOTA0 BOTA1 DTB DTBO KEYSTORAGE NAD_REFER RPMB TIMA UH SBOOT BL2 ECT CM; do
 	p=$(part "$n") && NEVER="$NEVER $p"
 done
 writable() { # NAME DEVICE: may this be written?
-	case "$1" in EFS|SEC_EFS|CPEFS|RADIO|CP_DEBUG|RECOVERY|PARAM|PERSISTENT|STEADY|BOTA*|DTB*|KEYSTORAGE|NAD_REFER) return 1 ;; esac
+	case "$1" in EFS|SEC_EFS|CPEFS|RADIO|CP_DEBUG|RECOVERY|PARAM|UP_PARAM|PERSISTENT|STEADY|BOTA*|DTB*|KEYSTORAGE|NAD_REFER|RPMB|TIMA|UH|SBOOT|BL2|ECT|CM) return 1 ;; esac
 	case "$1" in BOOT|USERDATA|"$SYSTEM_PART") ;; *) return 1 ;; esac
 	[ "$1" != USERDATA ] || [ "$FORMAT_USERDATA" = 1 ] || return 1
 	for p in $NEVER; do [ "$p" = "$2" ] && return 1; done
@@ -138,6 +139,7 @@ BOOT=$(part BOOT) || abort "no BOOT partition found"
 SYS=$(part "$SYSTEM_PART") || abort "no $SYSTEM_PART partition found"
 writable BOOT "$BOOT" || abort "BOOT ($BOOT) is not writable here, or is one of the partitions never written"
 writable "$SYSTEM_PART" "$SYS" || abort "$SYSTEM_PART ($SYS) is not writable here, or is one of the partitions never written"
+[ "$BOOT" != "$SYS" ] || abort "BOOT and $SYSTEM_PART are the same device ($BOOT): this partition table is not what it seems"
 boot_room=$(blockdev --getsize64 "$BOOT")
 sys_room=$(blockdev --getsize64 "$SYS")
 le "$BOOT_SIZE" "$boot_room" || abort "the boot image ($BOOT_SIZE bytes) does not fit BOOT ($boot_room)"
@@ -153,6 +155,7 @@ if [ "$FORMAT_USERDATA" = 1 ]; then
 	esac
 	UD=$(part USERDATA) || abort "no USERDATA partition found"
 	writable USERDATA "$UD" || abort "USERDATA ($UD) is not writable here"
+	[ "$UD" != "$BOOT" ] && [ "$UD" != "$SYS" ] || abort "USERDATA ($UD) is the device of BOOT or $SYSTEM_PART: this partition table is not what it seems"
 	ud_bytes=$(blockdev --getsize64 "$UD")
 	[ "$(rest "$ud_bytes" $BS)" = 0 ] || abort "USERDATA is $ud_bytes bytes, not whole blocks of $BS"
 	ud_blocks=$(over "$ud_bytes" $BS)
