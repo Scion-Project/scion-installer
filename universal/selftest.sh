@@ -15,7 +15,9 @@
 # What it checks: an S9, an S9+ and a Note9 each get their own boot image and the system image, read back right; a
 # Duos (FD) model is taken; what the official TWRP says of a real phone (model "Galaxy S9") is taken; a Korean model, a
 # Snapdragon S9 and an unknown phone are refused and nothing is written; a phone whose boot loader, model and device name
-# disagree is refused, and so is a phone's name with no id beside it; EFS, RECOVERY and RADIO are never touched; with -U,
+# disagree is refused, and so is a phone's name with no id beside it; EFS, RECOVERY, RADIO and every other partition never
+# written are never touched, and a bent table (BOOT's or SYSTEM's link to one of them, BOOT and SYSTEM one device) is refused
+# before the first write; with -U,
 # USERDATA gets exactly the volume mkdatavol.py made, and a renamed zip refuses to format it.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -79,24 +81,32 @@ cat > "$T/bin/blockdev" <<'EOF'
 [ "$1" = --getsize64 ] && wc -c < "$2" | tr -d ' '
 EOF
 chmod +x "$T/bin/getprop" "$T/bin/blockdev"
-run() { # BOOTLOADER MODEL DEVICE ZIP: 0 if update-binary succeeded
+# every partition update-binary and scion-install.sh never write (scion-install.sh's NEVER_NAMES), each a file saying so
+PROTECTED="EFS SEC_EFS CPEFS RADIO CP_DEBUG RECOVERY PARAM UP_PARAM PERSISTENT STEADY BOTA0 BOTA1 DTB DTBO KEYSTORAGE NAD_REFER RPMB TIMA UH SBOOT BL2 ECT CM"
+run() { # BOOTLOADER MODEL DEVICE ZIP: 0 if update-binary succeeded (BEND: shell commands run in the pretend by-name directory)
 	rm -rf "$T/dev" && mkdir -p "$T/dev"
-	for p in EFS RECOVERY RADIO CPEFS; do printf "%s untouched" "$p" > "$T/dev/$p"; done
+	# (8 MiB each, sparse: room for any image, so that only the checks can stop a write there, never its size)
+	for p in $PROTECTED; do printf "%s untouched" "$p" > "$T/dev/$p"; dd if=/dev/zero of="$T/dev/$p" bs=1 count=0 seek=8388608 2>/dev/null; done
 	head -c 1048576 /dev/zero > "$T/dev/BOOT"; dd if=/dev/zero of="$T/dev/SYSTEM" bs=1 count=0 seek=$SYSROOM 2>/dev/null
 	dd if=/dev/zero of="$T/dev/USERDATA" bs=4096 count=0 seek=$UBLOCKS 2>/dev/null
 	printf 'ro.boot.bootloader=%s\nro.product.model=%s\nro.product.device=%s\n' "$1" "$2" "$3" > "$T/props"
+	[ -z "${BEND:-}" ] || (cd "$T/dev" && eval "$BEND")     # a bent table: links where partitions were
 	# a pipe, as TWRP gives it: on Linux, update-binary's "> /dev/fd/1" on a file would truncate it at every line
 	PATH="$T/bin:$PATH" ${SH:-sh} "$T/update-binary" 3 1 "$4" 2>&1 | cat > "$T/twrp.out"
 }
 untouched() {
-	for p in EFS RECOVERY RADIO CPEFS; do [ "$(cat "$T/dev/$p")" = "$p untouched" ] || fail "$p was written"; done
-	cmp -s <(head -c 1048576 /dev/zero) "$T/dev/BOOT" || [ "${1:-}" = written ] || fail "BOOT was written"
+	for p in $PROTECTED; do
+		[ "$(head -c 64 "$T/dev/$p" | tr -d '\0')" = "$p untouched" ] && [ "$(wc -c < "$T/dev/$p" | tr -d ' ')" = 8388608 ] &&
+			[ "$(tail -c +65 "$T/dev/$p" | tr -d '\0' | wc -c | tr -d ' ')" = 0 ] || fail "$p was written"
+	done
+	[ -L "$T/dev/BOOT" ] || cmp -s <(head -c 1048576 /dev/zero) "$T/dev/BOOT" || [ "${1:-}" = written ] || fail "BOOT was written"
+	[ -L "$T/dev/SYSTEM" ] || [ "${1:-}" = written ] || [ "$(head -c 65536 "$T/dev/SYSTEM" | tr -d '\0' | wc -c)" = 0 ] || fail "SYSTEM was written"
 }
 check() { # DEVICE: BOOT and SYSTEM hold that phone's
 	head -c "$(wc -c < "$T/system.apfs" | tr -d ' ')" "$T/dev/SYSTEM" | cmp -s - "$T/system.apfs" || fail "$1: SYSTEM is not the system image"
 	grep -q "^BOOT $1 " "$T/dev/BOOT" || fail "$1: BOOT holds $(head -c 40 "$T/dev/BOOT")"
 	untouched written
-	echo "selftest: $1: BOOT and SYSTEM right, EFS RECOVERY RADIO CPEFS untouched$(if [ "$FORMAT" = 1 ] && [ "$1" = star2lte ]; then echo ", USERDATA formatted"; fi)"
+	echo "selftest: $1: BOOT and SYSTEM right, every protected partition untouched$(if [ "$FORMAT" = 1 ] && [ "$1" = star2lte ]; then echo ", USERDATA formatted"; fi)"
 }
 Z=$T/$ZIPNAME
 if [ "$FORMAT" = 0 ]; then
@@ -148,6 +158,14 @@ refused "an S10's name on an S9's boot loader" G960FXXSFFUB3 "Galaxy S10" starlt
 refused "a Galaxy S10 on TWRP" G973FXXU9FUG1 "Galaxy S10" beyond1lte
 refused "a phone's name and no id" '' "Galaxy S9" starlte
 refused "another phone's device name" G960FXXSFFUB3 "Galaxy S9" beyond1lte
+# a bent partition table (issue scion-kernel#436): each by-name link that leads BOOT, SYSTEM (or USERDATA) to a partition never
+# written, or two of them to one device, is refused before the first write, every protected partition as it was
+for victim in $PROTECTED; do
+	BEND="rm BOOT && ln -s $victim BOOT" refused "BOOT's link to $victim" G960FXXU9FUG1 SM-G960F starlte
+	BEND="rm SYSTEM && ln -s $victim SYSTEM" refused "SYSTEM's link to $victim" G960FXXU9FUG1 SM-G960F starlte
+done
+BEND="mv EFS EFS.real && ln -s EFS.real EFS && rm BOOT && ln -s EFS BOOT" refused "BOOT a link to a link" G960FXXU9FUG1 SM-G960F starlte
+BEND="rm BOOT && ln -s SYSTEM BOOT" refused "BOOT and SYSTEM one device" G960FXXU9FUG1 SM-G960F starlte
 # scion-install.sh, the verified install (a dry run unless --apply; kernel-update writes BOOT only): the zips made above, and a
 # kernel-update zip (-B), on a pretend phone whose partitions are files of the sizes its manifest allows. The cases in detail are
 # tools/test_scion_install.py's; this is that the script and mkinstaller.sh agree.
