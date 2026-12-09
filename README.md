@@ -77,8 +77,11 @@ What it does, stopping at the first problem with what to do about it:
 
 Options:
 - `--device`: every build is the universal zip, with all three phones unless you give `starlte`, `star2lte`, `crownlte` or
-  a list such as `starlte,crownlte`. **Nobody has reported running this installer on an S9+ or a Note9.** The S9+ has run
-  Scion from its owner's own build (Anan Jaser, an SM-G965N: scion-star2lte's `device.conf`); nothing has run on a Note9.
+  a list such as `starlte,crownlte`. One user has reported running this installer on an S9+ (scion-installer#36), and
+  two on a Note9, an SM-N960F and a Korean SM-N960N (scion-crownlte#2, #3): both Note9s reached SpringBoard, with
+  boot-arguments of their own over the Note9's defaults. The S9+ also runs Scion from its owner's own build (Anan Jaser,
+  an SM-G965N: scion-star2lte's `device.conf`). For the Korean models, pass `-N` after `--`: `./build-installer.sh --ipsw
+  IPSW -- -N`.
 - `--no-sileo`: leave Sileo and the Procursus bootstrap out of the system image.
 - `--webclips`: web apps on the home screen from the first boot (off by default): Wikipedia, Mastodon, Element,
   OpenStreetMap, Excalidraw, Jitsi Meet, Bluesky and Scion's own page, as the web clips that Safari's "Add to Home
@@ -235,8 +238,8 @@ in scion-kernel, has the order of tests and the way back.
 ## The Exynos 9810 Galaxys in one zip: S9, S9+, Note9 (`universal/`)
 
 One zip for the Galaxy S9 (SM-G960F, `starlte`), the Galaxy S9+ (SM-G965F, `star2lte`) and the Galaxy Note9 (SM-N960F,
-`crownlte`), with a boot image for each phone it was made for and one iOS system image. **Nobody has reported running this
-installer on an S9+ or a Note9** (the S9+ has run Scion from its owner's own build; nothing has run on a Note9). Their boot images borrow the S9's UEFI (no UEFI exists for them: scion-star2lte and scion-crownlte, README,
+`crownlte`), with a boot image for each phone it was made for and one iOS system image. Few have reported running this
+installer on an S9+ or a Note9 (one S9+, scion-installer#36; two Note9s, scion-crownlte#2 and #3). Their boot images borrow the S9's UEFI (no UEFI exists for them: scion-star2lte and scion-crownlte, README,
 "The UEFI"), their first runs are tests, and their default boot-arguments start no driver of the board's.
 
 What the zip does in TWRP (`universal/update-binary`, a shell script):
