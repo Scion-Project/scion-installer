@@ -39,6 +39,8 @@
 #   --open                  no IPSW at all: the placeholder loader (no Apple data), a stand-in system image and the
 #                           open small root. The zip installs, but iOS does not start: what CI runs.
 #   -- ARGS...              extra boot-arguments, over the defaults (as for the mkinstaller.sh scripts)
+#                           and mkinstaller.sh's own options: the Korean models (SM-G960N, G965N, N960N) need
+#                           -N, as in ./build-installer.sh --ipsw IPSW -- -N (universal/mkinstaller.sh, -N)
 #   --ios27                 iOS 27 for the Galaxy S9 (SM-G960F) instead, from your iPhone 11 IPSW (iPhone12,1, 27.2.1):
 #                           every other argument goes to ios27/build-ios27.sh (./build-installer.sh --ios27 --help)
 #
