@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT-0
+# The real build, for the project's testers: build-installer.sh with Apple's iOS 16.5 (20F66) IPSW, fetched here from
+# Apple's CDN, and the zip that comes out put in an encrypted 7-Zip archive (AES-256, file names hidden too) whose
+# password is the ZIP_PASSWORD secret. Only someone with write access can start it (workflow_dispatch); pull requests
+# never see the secret. The artifact holds Apple's files: it is for the testers who have the password, not for sharing.
+#
+# build-installer.sh itself still downloads nothing (build-installer.yml checks that): the IPSW comes from this workflow.
+name: private-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: starlte (S9), star2lte (S9+), crownlte (Note9) or all
+        default: all
+      kernel_ref:
+        description: Scion-Project/scion-kernel commit or branch (empty for the one build-installer.sh pins)
+        default: ""
+      boot_args:
+        description: extra boot-arguments, after -- (e.g. "max77705_chg=1"; -N for the Korean models)
+        default: ""
+      retention_days:
+        description: days the encrypted artifact is kept
+        default: "3"
+
+concurrency:
+  group: private-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      W: /mnt/w
+      IPSW_URL: https://updates.cdn-apple.com/2023SpringFCS/fullrestores/032-85130/6AB0D10A-8AF9-4F6C-8CF5-A1B315CABE88/iPhone10,3,iPhone10,6_16.5_20F66_Restore.ipsw
+      IPSW_SHA256: c1091c401f67e3aa7cdfeb2cc19e6c79be3c957aae4e097a019e9ccea07d52f2
+    steps:
+      - name: The password is set
+        env:
+          ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
+        run: |
+          [ -n "$ZIP_PASSWORD" ] || { echo "::error::no ZIP_PASSWORD secret in this repository"; exit 1; }
+          [ ${#ZIP_PASSWORD} -ge 12 ] || { echo "::error::ZIP_PASSWORD is shorter than 12 characters"; exit 1; }
+      - name: Inputs are what build-installer.sh takes
+        env:
+          DEVICE: ${{ inputs.device }}
+          KREF: ${{ inputs.kernel_ref }}
+          DAYS: ${{ inputs.retention_days }}
+        run: |
+          case "$DEVICE" in starlte|star2lte|crownlte|all) ;; *) echo "::error::device: $DEVICE"; exit 1 ;; esac
+          if [ -n "$KREF" ] && ! [[ "$KREF" =~ ^[A-Za-z0-9._/-]+$ ]]; then echo "::error::kernel_ref: $KREF"; exit 1; fi
+          case "$DAYS" in [1-9]|[1-9][0-9]) ;; *) echo "::error::retention_days: $DAYS (1-90)"; exit 1 ;; esac
+      - uses: actions/checkout@v4
+      - name: Work space on /mnt (about 14 GB free on /, 70 GB there)
+        run: sudo mkdir -p "$W" && sudo chown -R "$(id -u):$(id -g)" "$W" && df -h / /mnt
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends build-essential git curl clang lld python3 python3-venv \
+            perl xz-utils flex bison m4 autoconf automake libtool-bin uuid-dev llvm meson ninja-build pkg-config 7zip
+      - name: Cache theos (its Linux toolchain and iPhoneOS16.5.sdk)
+        uses: actions/cache@v4
+        with:
+          path: /mnt/w/theos
+          key: theos-iOSToolchain-x86_64-iPhoneOS16.5-v1
+      - name: The 20F66 IPSW from Apple, checked
+        run: |
+          curl -L --fail --retry 3 -s -o "$W/20F66.ipsw" "$IPSW_URL"
+          echo "$IPSW_SHA256  $W/20F66.ipsw" | sha256sum -c -
+      - name: build-installer.sh
+        env:
+          DEVICE: ${{ inputs.device }}
+          KREF: ${{ inputs.kernel_ref }}
+          BOOT_ARGS: ${{ inputs.boot_args }}
+        run: |
+          read -r -a extra <<< "$BOOT_ARGS"
+          ./build-installer.sh --ipsw "$W/20F66.ipsw" --skip-hash --device "$DEVICE" --work "$W" --out "$W/out" \
+            ${KREF:+--kernel-ref "$KREF"} ${extra[@]:+-- "${extra[@]}"}
+          rm -f "$W/20F66.ipsw"
+      - name: Encrypt (7-Zip AES-256, names hidden; stored, the zip is already packed)
+        env:
+          ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
+          DEVICE: ${{ inputs.device }}
+        run: |
+          cd "$W/out"
+          sha256sum -c scion-exynos9810-installer.zip.sha256
+          name="scion-$DEVICE-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}.7z"
+          7z a -t7z -mx=0 -mhe=on -p"$ZIP_PASSWORD" "$W/$name" scion-exynos9810-installer.zip scion-exynos9810-installer.zip.sha256 > /dev/null
+          rm -rf "$W/out"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          ls -l "$W/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: /mnt/w/${{ env.NAME }}
+          compression-level: 0
+          retention-days: ${{ fromJSON(inputs.retention_days) }}
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-build-logs
+          path: /mnt/w/logs
+          retention-days: 7
+          if-no-files-found: ignore
