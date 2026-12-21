@@ -18,8 +18,7 @@
 #   -r  the small root (ALONE=1 RC=rc.launchd), the same for every phone; default the kernel repo's userland/root.apfs
 #   -a  more boot-arguments for one phone only (repeatable), over its defaults
 #   -p  the partition the system image goes to (SYSTEM)
-#   -t  a test run's seconds, after which the loader keeps the log and restarts into TWRP. Default: 0 (no limit) on the S9
-#       and the S9+, 120 on the Note9, which nobody has run this on
+#   -t  a test run's seconds, after which the loader keeps the log and restarts into TWRP. Default: 0 (no limit)
 #   -N  also accept the Korean S9 and Note9 (SM-G960N, N960N): their boards' device trees were never read, so they
 #       are refused unless the zip is made with this
 #   -V  verbose: the kernel's log on the screen while it starts
@@ -102,10 +101,22 @@ fi
 # for it here but the system image's partition and -a's. The S9+ (star2lte, SM-G965F and the Korean SM-G965N, run on
 # the latter) is made the same way, from devices/star2lte/configs/star2lte.config.
 S9_ARGS=
-# The Note9: what is the SoC's and was seen on the S9 with nothing of the board's: the two A55s, the flash
-# through the loader, the thermal stop, the log kept for TWRP. No driver of the board's (touch, keys, battery, USB,
-# GPU) until someone has seen it on that phone: add them with -a, one at a time (devices/<name>/README.md, "First runs").
-UNSEEN_ARGS="cpus=2 bootcpu=2 ufs=2 tmu=3 esslog=1"
+# The Note9: the set two owners reported working with this installer, added a step at a time, on an SM-N960F
+# (scion-crownlte#2) and a Korean SM-N960N (#3): all eight cores (pan=0 is needed: with PAN on the M3s panic or hang on this
+# phone), the flash through the loader, the thermal stop, the log kept for TWRP, keys, touch, battery, the vibration motor,
+# the GPU and its display planes, and the two governors. They are also the phone's defaults in the kernel repository from
+# scion-crownlte 58bf650 on (devices/crownlte/configs/crownlte.config); they are given here in full so that the image is the
+# same with the kernel revision pinned before that, whose mkimage.sh takes a run's arguments instead of its defaults.
+# The first image this installer made for a Note9 had cpus=2 and nothing of the board's, and went back to TWRP after
+# 120 s: it reached the Apple logo and SpringBoard and no home screen (scion-kernel#978). -a crownlte="cpus=2 mali=0 ..."
+# and -t 120 make that image again.
+NOTE9_ARGS="cpus=8 bootcpu=2 m3_prep=3 isa_floor=1 pan=0 ufs=2 tmu=3 esslog=1 exynos_keys=1 s6sy761=1 max77705=1 max77705_haptic=1 mali=9 mali_gov=1 cpufreq_gov=1 fb_zc=1 fb_dpp=1"
+
+# the arguments with each name once: the last value given, where the name first stood (cpus=8 ... cpus=2 is cpus=2 there)
+last_wins() {
+	printf '%s\n' "$@" | awk '{ n = $0; sub(/=.*/, "", n); if (!(n in at)) { at[n] = ++count; name[count] = n }; val[n] = $0 }
+		END { for (i = 1; i <= count; i++) printf "%s%s", (i > 1 ? " " : ""), val[name[i]]; print "" }'
+}
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/scion-universal.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
@@ -155,11 +166,13 @@ for dev in starlte star2lte crownlte; do
 	elif [ "$dev" = star2lte ]; then
 		args="$S9_ARGS" secs=${SECS:-0} borrow=-U   # its own defaults; the S9's UEFI (devices/star2lte/README.md, "The UEFI")
 	else
-		args="$UNSEEN_ARGS" secs=${SECS:-120} borrow=-U   # the S9's UEFI: devices/<name>/README.md, "The UEFI"
+		args="$NOTE9_ARGS" secs=${SECS:-0} borrow=-U   # the S9's UEFI: devices/<name>/README.md, "The UEFI"
 	fi
 	# (the S9's defaults already keep /private/var in USERDATA: said again, it changes nothing there)
 	[ "$FORMAT" = 1 ] && args="$args ufs_write=1 var_hfs=ufs_USERDATA_data"
 	args=$(echo $args system_apfs=ufs_$PART$(get EXTRA $dev) $*)
+	# the Note9's line is whole here (NOTE9_ARGS above), so an argument given again goes over the one before it, in its place
+	[ "$dev" != crownlte ] || args=$(last_wins $args)
 	over=; [ "$dev" != starlte ] && [ "$dev" != star2lte ] || over=" (over the $dev defaults)"
 	echo "mkinstaller.sh: $dev: boot-args $args$over"
 	made=$("$KREPO/devices/$dev/mkimage.sh" $borrow $QUIET -o "$WORK/boot_$dev.img" -k "$k" -r "$ROOT" -s "$secs" $args)
