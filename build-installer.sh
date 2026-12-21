@@ -177,8 +177,8 @@ fi
 WORK=$(abs "$WORK") OUTDIR=$(abs "$OUTDIR")
 KREPO=$WORK/scion-kernel
 [ ! -d "$WORK/hackios-xnu-kernel/.git" ] || [ -e "$KREPO" ] || KREPO=$WORK/hackios-xnu-kernel   # a work directory made before the rename
-# What the S9 is given beyond the kernel's defaults, so that the installer's S9 is the daily's, for it alone (the S9+ and
-# the Note9 keep their first run). Over the defaults: Bluetooth, the sensors and the microphone in iOS, seen working on
+# What the S9 is given beyond the kernel's defaults, so that the installer's S9 is the daily's, for it alone (the S9+ has
+# its own defaults, the Note9 the set in universal/mkinstaller.sh). Over the defaults: Bluetooth, the sensors and the microphone in iOS, seen working on
 # the phone but left out of devices/starlte's defaults for want of room on the line; rtc_pmic= makes the room, as the
 # daily does (all of it, with the loader's words, in the 607 characters the kernel holds, bt=7 last).
 # In the small root (GL=1 ... below): BT=1, Bluetooth's jobs and libraries; DEVICE=starlte, the firmware of the S9's

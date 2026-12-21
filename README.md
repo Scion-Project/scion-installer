@@ -271,10 +271,12 @@ The boot-arguments:
   and Metal (`metal=2`): applications, app extensions and the window server draw with Metal on the Mali-G72, through PanVK
   and metal2vulkan, which `build-installer.sh` builds into the image when the S9+ is among the phones. `camtl=0` keeps the
   window server on OpenGL ES and `metal=` takes Metal out (the kernel repository's `docs/metal.md`, Phase 9);
-- the Note9's are `cpus=2 bootcpu=2 ufs=2 tmu=3 esslog=1 system_apfs=ufs_SYSTEM` (the SoC's, seen on the
-  S9: two A55s, the flash through the loader, the thermal stop, the log kept for TWRP), with a 120 s time limit after
-  which the run goes back to TWRP with its log. Touch, keys, battery, USB, GPU: add them one at a time with `-a`, as the
-  phone's README orders them ("First runs").
+- the Note9's are `cpus=8 bootcpu=2 m3_prep=3 isa_floor=1 pan=0 ufs=2 tmu=3 esslog=1 exynos_keys=1 s6sy761=1 max77705=1
+  max77705_haptic=1 mali=9 mali_gov=1 cpufreq_gov=1 fb_zc=1 fb_dpp=1 system_apfs=ufs_SYSTEM`: the set two owners reported
+  working with this installer, a step at a time (scion-crownlte#2 on an SM-N960F, #3 on an SM-N960N), and no time limit.
+  `-a crownlte="name=value"` replaces one of them. Until scion-kernel#978 the Note9 got `cpus=2` with nothing of the board's
+  and 120 s, which reaches the Apple logo and never a home screen; `-t 120 -a crownlte="cpus=2 mali=0 exynos_keys=0
+  s6sy761=0"` still makes that cautious image. Wi-Fi, Bluetooth and the speakers are not in it (the phone's README, "Defaults").
 
 ### Build
 

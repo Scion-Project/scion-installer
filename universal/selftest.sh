@@ -56,14 +56,18 @@ SYSROOM=6442450944
 UBLOCKS=${UBLOCKS:-262144}                       # a 1 GiB USERDATA, the smallest mkdatavol.py makes
 ZIPNAME=scion-exynos9810-installer$(if [ "$FORMAT" = 1 ]; then echo -format-userdata; fi).zip
 "$HERE/mkinstaller.sh" -K "$K" -s "$T/system.apfs" -k starlte="$T/kernel-starlte" -k star2lte="$T/kernel-star2lte" \
-	-k crownlte="$T/kernel-crownlte" -a crownlte="usb_gadget=5" -o "$T/$ZIPNAME" \
+	-k crownlte="$T/kernel-crownlte" -a crownlte="usb_gadget=5 mali_gov=0" -o "$T/$ZIPNAME" \
 	$(if [ "$FORMAT" = 1 ]; then echo "-U -u star2lte=$UBLOCKS"; fi) > "$T/make.log" 2>&1 || { cat "$T/make.log"; fail "mkinstaller.sh"; }
 # (-U adds ufs_write=1 var_hfs=ufs_USERDATA_data, which the S9's defaults hold already)
 UVAR=; [ "$FORMAT" = 0 ] || UVAR="ufs_write=1 var_hfs=ufs_USERDATA_data "
 grep -qF "starlte: boot-args ${UVAR}system_apfs=ufs_SYSTEM (over the starlte defaults)" "$T/make.log" || fail "the S9's boot-args are not its defaults and the partition: $(grep starlte: "$T/make.log")"
 grep -qF "  mkimage.sh: boot-args: cpus=6 bootcpu=2 ufs=3 ${UVAR}system_apfs=ufs_SYSTEM" "$T/make.log" || fail "the S9's image does not carry its defaults"
-grep -q 'crownlte: boot-args cpus=2 bootcpu=2 ufs=2 tmu=3 esslog=1 .*system_apfs=ufs_SYSTEM usb_gadget=5' "$T/make.log" ||
+# the Note9: the set seen working on two of them, an argument given again in the place of the one it replaces, no time limit
+grep -qF "crownlte: boot-args cpus=8 bootcpu=2 m3_prep=3 isa_floor=1 pan=0 ufs=2 tmu=3 esslog=1 exynos_keys=1 s6sy761=1 max77705=1 max77705_haptic=1 mali=9 mali_gov=0 cpufreq_gov=1 fb_zc=1 fb_dpp=1 ${UVAR}system_apfs=ufs_SYSTEM usb_gadget=5" "$T/make.log" ||
 	fail "the Note9's boot-args: $(grep crownlte: "$T/make.log")"
+[ "$(grep -c 'mali_gov=' <<< "$(grep '^mkinstaller.sh: crownlte: boot-args' "$T/make.log")")" = 1 ] && ! grep -q 'crownlte: boot-args.*mali_gov=1' "$T/make.log" ||
+	fail "the Note9's mali_gov= was not replaced by the one given"
+[ "$(wc -c < <(grep '^mkinstaller.sh: crownlte: boot-args' "$T/make.log" | sed 's/.*boot-args //'))" -lt 340 ] || fail "the Note9's line leaves the loader's words no room in the kernel's 607 characters"
 unzip -tq "$T/$ZIPNAME" > /dev/null 2>&1 || python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None" "$T/$ZIPNAME" ||
 	fail "the zip does not read back"
 
@@ -115,6 +119,7 @@ if [ "$FORMAT" = 0 ]; then
 	run G965FXXUFFUG2 SM-G965F star2lte "$Z" || { cat "$T/twrp.out"; fail "an S9+"; }; check star2lte
 	grep -q 'secs=0 ' "$T/dev/BOOT" || fail "the S9+'s run has a time limit (it is made from its own defaults, as the S9's)"
 	run N960FXXS9FVA1 SM-N960F crownlte "$Z" || { cat "$T/twrp.out"; fail "a Note9"; }; check crownlte
+	grep -q 'secs=0 ' "$T/dev/BOOT" || fail "the Note9's run has a time limit (scion-kernel#978: 120 s is too short for a home screen)"
 	run G965FXXUFFUG2 SM-G965FD star2lte "$Z" || { cat "$T/twrp.out"; fail "an S9+ Duos"; }; check star2lte
 	run '' SM-N960F '' "$Z" || { cat "$T/twrp.out"; fail "a Note9 known by its model alone"; }; check crownlte
 	# what a real phone's recovery says: phone 2 on the official twrp-3.7.0_9-0-starlte (the S9+'s and the Note9's names

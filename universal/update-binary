@@ -208,11 +208,12 @@ if [ "$PHONE" = starlte ]; then
 	ui_print "To leave it: hold five fingers on the screen for 1.5 s"
 	ui_print "(back to TWRP, with the log), or Vol Down + Power."
 else
-	ui_print "Nobody has run Scion on this phone: the first run is a test"
-	ui_print "(hakios-$PHONE's README, \"First runs\"). Touch is off; the run"
-	ui_print "goes back to TWRP by itself after its time limit, with the log in"
-	ui_print "/sys/fs/pstore. Vol Down + Power forces a restart; a black screen"
-	ui_print "that stays: Download mode, and flash the stock BOOT."
+	ui_print "Few have run Scion on this phone (scion-$PHONE's README). The"
+	ui_print "home screen can take a few minutes the first time. To leave:"
+	ui_print "hold five fingers on the screen for 1.5 s (back to TWRP, with"
+	ui_print "the log in /proc/last_kmsg and /sys/fs/pstore), or Vol Down +"
+	ui_print "Power. A zip made with a time limit (-t) also returns by itself."
+	ui_print "A black screen that stays: Download mode, flash the stock BOOT."
 fi
 ui_print "Android back: restore your BOOT and $SYSTEM_PART backups$([ -n "$UD" ] && echo ", and format Data")."
 exit 0
